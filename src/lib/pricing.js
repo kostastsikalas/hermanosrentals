@@ -15,6 +15,78 @@ export function calculateDays(startDate, endDate) {
   return diffDays > 0 ? diffDays : 1;
 }
 
+function parseTimeToMinutes(timeStr) {
+  if (!timeStr || typeof timeStr !== 'string' || !timeStr.includes(':')) return null;
+  const [h, m] = timeStr.split(':').map(Number);
+  if (Number.isNaN(h) || Number.isNaN(m)) return null;
+  return h * 60 + m;
+}
+
+/**
+ * Computes billable scooter days.
+ * Up to +1 hour grace period on return time is free.
+ * Strictly > 1 hour after pickup time charges +1 extra day.
+ */
+export function calculateScooterDays(startDate, endDate, pickupTime = '10:00', returnTime = '10:00') {
+  const baseDays = calculateDays(startDate, endDate);
+  if (baseDays <= 0) return 0;
+  if (startDate === endDate) return baseDays;
+
+  const pickupMins = parseTimeToMinutes(pickupTime);
+  const returnMins = parseTimeToMinutes(returnTime);
+  if (pickupMins !== null && returnMins !== null) {
+    if (returnMins - pickupMins > 60) {
+      return baseDays + 1;
+    }
+  }
+  return baseDays;
+}
+
+/**
+ * Calculates total apartment price across each night of the stay,
+ * applying any matching seasonal rate rules.
+ */
+export function calculateApartmentTotal({ basePrice = 0, apartmentId, startDate, endDate, seasonalRates = [] }) {
+  const days = calculateDays(startDate, endDate);
+  if (days <= 0) return 0;
+
+  const fallback = Number(basePrice || 0);
+  if (!Array.isArray(seasonalRates) || seasonalRates.length === 0 || !apartmentId) {
+    return round2(fallback * days);
+  }
+
+  const start = new Date(`${startDate}T00:00:00Z`);
+  if (Number.isNaN(start.getTime())) return round2(fallback * days);
+
+  let total = 0;
+  const aptKey = String(apartmentId);
+
+  for (let i = 0; i < days; i++) {
+    const d = new Date(start.getTime());
+    d.setUTCDate(d.getUTCDate() + i);
+    const iso = d.toISOString().split('T')[0];
+
+    let nightPrice = fallback;
+    for (const rule of seasonalRates) {
+      if (
+        rule?.startDate &&
+        rule?.endDate &&
+        iso >= rule.startDate &&
+        iso <= rule.endDate &&
+        rule.prices &&
+        rule.prices[aptKey] !== undefined &&
+        rule.prices[aptKey] !== '' &&
+        !Number.isNaN(Number(rule.prices[aptKey]))
+      ) {
+        nightPrice = Number(rule.prices[aptKey]);
+      }
+    }
+    total += nightPrice;
+  }
+
+  return round2(total);
+}
+
 /**
  * Payment options available for a given selection.
  *  - scooter only   : scooter_deposit (30%) | full
@@ -39,9 +111,21 @@ export function getDefaultOption(selection) {
  * dueNow    = amount charged online through Viva now
  * remaining = amount paid on arrival / pickup
  */
-export function computePayment({ apartmentPrice = 0, scooterPrice = 0, days = 0, hasApartment, hasScooter, option }) {
-  const apartmentTotal = hasApartment ? round2(Number(apartmentPrice || 0) * days) : 0;
-  const scooterTotal = hasScooter ? round2(Number(scooterPrice || 0) * days) : 0;
+export function computePayment({
+  apartmentPrice = 0,
+  apartmentTotalOverride = null,
+  scooterPrice = 0,
+  days = 0,
+  scooterDays = null,
+  hasApartment,
+  hasScooter,
+  option,
+}) {
+  const effectiveScooterDays = scooterDays != null ? scooterDays : days;
+  const apartmentTotal = hasApartment
+    ? (apartmentTotalOverride != null ? round2(apartmentTotalOverride) : round2(Number(apartmentPrice || 0) * days))
+    : 0;
+  const scooterTotal = hasScooter ? round2(Number(scooterPrice || 0) * effectiveScooterDays) : 0;
   const subtotal = round2(apartmentTotal + scooterTotal);
 
   const available = getAvailableOptions({ hasApartment, hasScooter });

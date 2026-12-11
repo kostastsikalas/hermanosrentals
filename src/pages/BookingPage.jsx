@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { User, Mail, Phone, Calendar, MessageSquare, Car, CheckCircle, Loader2, Home as HomeIcon, AlertCircle, Check } from 'lucide-react';
+import { User, Mail, Phone, Calendar, MessageSquare, Car, CheckCircle, Loader2, Home as HomeIcon, AlertCircle, Check, Clock } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useScooters } from '../hooks/useScooters';
 import { useApartments } from '../hooks/useApartments';
-import { calculateDays, computePayment, getAvailableOptions, PAYMENT_OPTION_LABELS } from '../lib/pricing';
+import { calculateDays, calculateScooterDays, calculateApartmentTotal, computePayment, getAvailableOptions, PAYMENT_OPTION_LABELS } from '../lib/pricing';
 
 const BookingPage = () => {
   const { t, i18n } = useTranslation();
@@ -17,7 +17,7 @@ const BookingPage = () => {
   const [isSuccess, setIsSuccess] = useState(false);
   
   const { scooters } = useScooters();
-  const { apartments } = useApartments();
+  const { apartments, seasonalRates } = useApartments();
   const isGreek = i18n.language === 'el';
   
   const [formData, setFormData] = useState({
@@ -28,6 +28,8 @@ const BookingPage = () => {
     phone: '',
     startDate: '',
     endDate: '',
+    pickupTime: '10:00',
+    returnTime: '10:00',
     notes: ''
   });
 
@@ -126,6 +128,16 @@ const BookingPage = () => {
   }, [formData.startDate, formData.endDate, selectedScooter, selectedApartment, isGreek]);
 
   const days = calculateDays(formData.startDate, formData.endDate);
+  const scooterDays = calculateScooterDays(formData.startDate, formData.endDate, formData.pickupTime, formData.returnTime);
+  const apartmentTotalOverride = selectedApartment
+    ? calculateApartmentTotal({
+        basePrice: selectedApartment.price,
+        apartmentId: selectedApartment.id,
+        startDate: formData.startDate,
+        endDate: formData.endDate,
+        seasonalRates,
+      })
+    : 0;
   const selection = { hasApartment: Boolean(selectedApartment), hasScooter: Boolean(selectedScooter) };
   const availableOptions = getAvailableOptions(selection);
 
@@ -139,8 +151,10 @@ const BookingPage = () => {
 
   const payment = computePayment({
     apartmentPrice: selectedApartment?.price,
+    apartmentTotalOverride,
     scooterPrice: selectedScooter?.price,
     days,
+    scooterDays,
     ...selection,
     option: paymentOption,
   });
@@ -184,6 +198,8 @@ const BookingPage = () => {
           phone: formData.phone,
           startDate: formData.startDate,
           endDate: formData.endDate,
+          pickupTime: formData.pickupTime,
+          returnTime: formData.returnTime,
           notes: formData.notes,
           apartmentId: selectedApartment?.id ?? null,
           scooterId: selectedScooter?.id ?? null,
@@ -226,7 +242,7 @@ const BookingPage = () => {
             amount_remaining: Number(p.remaining).toFixed(2),
             payment_option: optionLabel,
             refundable: p.refundable ? (isGreek ? 'Ναι' : 'Yes') : (isGreek ? 'Όχι' : 'No'),
-            notes: `${formData.notes || '-'} | ${optionLabel} | ${isGreek ? 'Πληρώθηκε' : 'Paid'}: €${Number(p.dueNow).toFixed(2)} | ${isGreek ? 'Υπόλοιπο' : 'Balance'}: €${Number(p.remaining).toFixed(2)}`,
+            notes: `${formData.notes || '-'}${selectedScooter ? ` | ${isGreek ? 'Παραλαβή' : 'Pickup'}: ${formData.pickupTime} | ${isGreek ? 'Παράδοση' : 'Return'}: ${formData.returnTime}` : ''} | ${optionLabel} | ${isGreek ? 'Πληρώθηκε' : 'Paid'}: €${Number(p.dueNow).toFixed(2)} | ${isGreek ? 'Υπόλοιπο' : 'Balance'}: €${Number(p.remaining).toFixed(2)}`,
           },
         })
       );
@@ -466,7 +482,13 @@ const BookingPage = () => {
                           <p className="font-semibold text-slate-900 text-sm truncate">{title}</p>
                           {days > 0 ? (
                             <p className="text-cyan-600 font-bold text-sm">
-                              €{(parseFloat(apt.price || 0) * days).toFixed(2)}
+                              €{calculateApartmentTotal({
+                                basePrice: apt.price,
+                                apartmentId: apt.id,
+                                startDate: formData.startDate,
+                                endDate: formData.endDate,
+                                seasonalRates,
+                              }).toFixed(2)}
                               <span className="text-xs text-slate-500 font-normal"> ({days} {t('bookingPage.days', 'days')})</span>
                             </p>
                           ) : (
@@ -511,8 +533,8 @@ const BookingPage = () => {
                           <p className="font-semibold text-slate-900 text-sm truncate">{scooter.name}</p>
                           {days > 0 ? (
                             <p className="text-cyan-600 font-bold text-sm">
-                              €{(parseFloat(scooter.price || 0) * days).toFixed(2)}
-                              <span className="text-xs text-slate-500 font-normal"> ({days} {t('bookingPage.days', 'days')})</span>
+                              €{(parseFloat(scooter.price || 0) * scooterDays).toFixed(2)}
+                              <span className="text-xs text-slate-500 font-normal"> ({scooterDays} {t('bookingPage.days', 'days')})</span>
                             </p>
                           ) : (
                             <p className="text-xs text-slate-400 mt-1 italic">
@@ -529,6 +551,75 @@ const BookingPage = () => {
                     )
                   })}
                 </div>
+
+                {/* Scooter Pickup & Return Time */}
+                {selectedScooter && (
+                  <div className="mt-6 p-5 bg-slate-50 rounded-2xl border border-slate-200 space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <h5 className="font-semibold text-slate-800 flex items-center gap-2 text-sm">
+                        <Clock size={18} className="text-cyan-600" />
+                        {isGreek ? 'Ώρα Παραλαβής & Παράδοσης Σκούτερ' : 'Scooter Pickup & Return Time'}
+                      </h5>
+                      <span className={`text-xs font-medium px-3 py-1 rounded-full ${
+                        scooterDays > days
+                          ? 'bg-amber-100 text-amber-800'
+                          : 'bg-emerald-100 text-emerald-700'
+                      }`}>
+                        {scooterDays > days
+                          ? (isGreek
+                              ? `Πάνω από +1 ώρα καθυστέρηση (+1 ημέρα: ${scooterDays} ημέρες)`
+                              : `Over +1h late return (+1 extra day: ${scooterDays} days)`)
+                          : (isGreek
+                              ? 'Έως +1 ώρα παράδοσης δωρεάν'
+                              : 'Up to +1 hour return is free')}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-600 mb-1.5 ml-1">
+                          {isGreek ? 'Ώρα Παραλαβής' : 'Pickup Time'}
+                        </label>
+                        <div className="relative">
+                          <div className="absolute inset-y-0 left-4 flex items-center pointer-events-none text-slate-400">
+                            <Clock size={16} />
+                          </div>
+                          <input
+                            type="time"
+                            required
+                            value={formData.pickupTime}
+                            onChange={(e) => setFormData({ ...formData, pickupTime: e.target.value })}
+                            className="w-full bg-white border border-slate-200 rounded-xl py-3 pl-11 pr-4 text-slate-900 focus:outline-none focus:ring-4 focus:ring-sky-500/10 focus:border-sky-500 transition-all"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-600 mb-1.5 ml-1">
+                          {isGreek ? 'Ώρα Παράδοσης' : 'Return Time'}
+                        </label>
+                        <div className="relative">
+                          <div className="absolute inset-y-0 left-4 flex items-center pointer-events-none text-slate-400">
+                            <Clock size={16} />
+                          </div>
+                          <input
+                            type="time"
+                            required
+                            value={formData.returnTime}
+                            onChange={(e) => setFormData({ ...formData, returnTime: e.target.value })}
+                            className="w-full bg-white border border-slate-200 rounded-xl py-3 pl-11 pr-4 text-slate-900 focus:outline-none focus:ring-4 focus:ring-sky-500/10 focus:border-sky-500 transition-all"
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    <p className="text-xs text-slate-500">
+                      {isGreek
+                        ? 'Σημείωση: Η 1 επιπλέον ώρα παράδοσης είναι δωρεάν. Αν η παράδοση είναι πάνω από 1 ώρα μετά την ώρα παραλαβής, χρεώνεται +1 επιπλέον ημέρα.'
+                        : 'Note: Up to +1 hour later return is free. Returns more than 1 hour after pickup time are charged +1 extra day.'}
+                    </p>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -550,8 +641,10 @@ const BookingPage = () => {
                   {availableOptions.map((opt) => {
                     const optPay = computePayment({
                       apartmentPrice: selectedApartment?.price,
+                      apartmentTotalOverride,
                       scooterPrice: selectedScooter?.price,
                       days,
+                      scooterDays,
                       ...selection,
                       option: opt,
                     });

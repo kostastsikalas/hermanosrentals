@@ -1,6 +1,7 @@
 import { getSupabaseAdmin, getVivaSettings, getVivaAccessToken, vivaUrls } from './_lib/viva.js';
 import { HOSTHUB_RENTALS, checkHosthubAvailability } from './_lib/hosthub.js';
-import { calculateDays, computePayment, PAYMENT_OPTION_LABELS } from '../src/lib/pricing.js';
+import { calculateDays, calculateScooterDays, calculateApartmentTotal, computePayment, PAYMENT_OPTION_LABELS } from '../src/lib/pricing.js';
+import { fetchSiteConfig } from '../src/lib/siteConfig.js';
 
 const PENDING_PAYMENT_TTL_MS = 30 * 60 * 1000; // unpaid bookings stop blocking dates after 30'
 
@@ -21,7 +22,7 @@ export default async function handler(req, res) {
 
   const body = req.body || {};
   const {
-    firstName, lastName, birthDate, email, phone, startDate, endDate, notes,
+    firstName, lastName, birthDate, email, phone, startDate, endDate, pickupTime, returnTime, notes,
     apartmentId, scooterId, paymentOption, lang,
   } = body;
   const isGreek = (lang || '').startsWith('el');
@@ -114,11 +115,24 @@ export default async function handler(req, res) {
     }
 
     // 3. Compute the amount on the server
+    const siteConfig = await fetchSiteConfig(supabase);
     const days = calculateDays(startDate, endDate);
+    const scooterDays = scooter ? calculateScooterDays(startDate, endDate, pickupTime, returnTime) : days;
+    const apartmentTotalOverride = apartment
+      ? calculateApartmentTotal({
+          basePrice: apartment.price,
+          apartmentId: apartment.id,
+          startDate,
+          endDate,
+          seasonalRates: siteConfig.seasonalRates,
+        })
+      : 0;
     const pay = computePayment({
       apartmentPrice: apartment?.price,
+      apartmentTotalOverride,
       scooterPrice: scooter?.price,
       days,
+      scooterDays,
       hasApartment: Boolean(apartment),
       hasScooter: Boolean(scooter),
       option: paymentOption,
@@ -141,6 +155,7 @@ export default async function handler(req, res) {
 
     const combinedNotes = [
       birthDate ? `Birth Date: ${birthDate}` : null,
+      scooter && pickupTime && returnTime ? `Scooter Pickup: ${pickupTime} | Return: ${returnTime} (${scooterDays}d)` : null,
       notes || null,
     ].filter(Boolean).join(' | ');
 

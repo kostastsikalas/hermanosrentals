@@ -7,7 +7,7 @@ import ApartmentFormModal from '../components/admin/ApartmentFormModal';
 import AdminCalendar from '../components/admin/AdminCalendar';
 import AdminVivaSettings from '../components/admin/AdminVivaSettings';
 import AdminLoginForm, { checkAdminSession, clearAdminSession } from '../components/admin/AdminLoginForm';
-import { Plus, Edit2, Trash2, Loader2, AlertCircle, Calendar, Bike, Building2, CreditCard, CheckCircle2, LogOut } from 'lucide-react';
+import { Plus, Edit2, Trash2, Loader2, AlertCircle, Calendar, Bike, Building2, CreditCard, CheckCircle2, LogOut, ArrowUp, ArrowDown, CalendarRange } from 'lucide-react';
 
 const AdminDashboard = () => {
   const [isAuthenticated, setIsAuthenticated] = useState(checkAdminSession());
@@ -17,14 +17,19 @@ const AdminDashboard = () => {
   const viva = useVivaSettings();
   
   // Scooter State
-  const { scooters, loading: scootersLoading, error: scootersError, addScooter, updateScooter, deleteScooter, uploadImage } = useScooters();
+  const { scooters, loading: scootersLoading, error: scootersError, addScooter, updateScooter, deleteScooter, reorderScooters, uploadImage } = useScooters();
   const [isScooterModalOpen, setIsScooterModalOpen] = useState(false);
   const [editingScooter, setEditingScooter] = useState(null);
 
   // Apartment State
-  const { apartments, loading: apartmentsLoading, error: apartmentsError, addApartment, updateApartment, deleteApartment, uploadImages } = useApartments();
+  const { apartments, seasonalRates, loading: apartmentsLoading, error: apartmentsError, addApartment, updateApartment, deleteApartment, saveSeasonalRates, uploadImages } = useApartments();
   const [isApartmentModalOpen, setIsApartmentModalOpen] = useState(false);
   const [editingApartment, setEditingApartment] = useState(null);
+
+  // Seasonal Rates Editor State
+  const [newSeason, setNewSeason] = useState({ name: '', startDate: '', endDate: '', prices: {} });
+  const [isSeasonFormOpen, setIsSeasonFormOpen] = useState(false);
+  const [savingSeasons, setSavingSeasons] = useState(false);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -53,6 +58,49 @@ const AdminDashboard = () => {
       await addScooter(scooterData);
     }
     setIsScooterModalOpen(false);
+  };
+
+  const handleMoveScooter = async (index, direction) => {
+    const targetIndex = index + direction;
+    if (targetIndex < 0 || targetIndex >= scooters.length) return;
+    const ids = scooters.map((s) => s.id);
+    const [moved] = ids.splice(index, 1);
+    ids.splice(targetIndex, 0, moved);
+    await reorderScooters(ids);
+  };
+
+  const handleOpenSeasonForm = () => {
+    const defaults = {};
+    apartments.forEach((apt) => {
+      defaults[String(apt.id)] = String(apt.price || '');
+    });
+    setNewSeason({ name: '', startDate: '', endDate: '', prices: defaults });
+    setIsSeasonFormOpen(true);
+  };
+
+  const handleAddSeason = async (e) => {
+    e.preventDefault();
+    if (!newSeason.name || !newSeason.startDate || !newSeason.endDate) return;
+    setSavingSeasons(true);
+    const rule = {
+      id: `season_${Date.now()}`,
+      name: newSeason.name,
+      startDate: newSeason.startDate,
+      endDate: newSeason.endDate,
+      prices: Object.fromEntries(
+        Object.entries(newSeason.prices)
+          .filter(([, val]) => val !== '' && !Number.isNaN(Number(val)))
+          .map(([k, val]) => [k, Number(val)])
+      ),
+    };
+    await saveSeasonalRates([...seasonalRates, rule]);
+    setSavingSeasons(false);
+    setIsSeasonFormOpen(false);
+  };
+
+  const handleDeleteSeason = async (seasonId) => {
+    if (!window.confirm('Διαγραφή αυτής της εποχιακής περιόδου;')) return;
+    await saveSeasonalRates(seasonalRates.filter((s) => s.id !== seasonId));
   };
 
   const handleAddApartmentClick = () => {
@@ -196,6 +244,7 @@ const AdminDashboard = () => {
                   <table className="w-full text-left border-collapse">
                     <thead>
                       <tr className="bg-slate-50 border-b border-slate-100">
+                        <th className="px-4 py-4 font-semibold text-sm text-slate-600">Σειρά</th>
                         <th className="px-6 py-4 font-semibold text-sm text-slate-600">Scooter</th>
                         <th className="px-6 py-4 font-semibold text-sm text-slate-600">Category</th>
                         <th className="px-6 py-4 font-semibold text-sm text-slate-600">CC</th>
@@ -205,8 +254,30 @@ const AdminDashboard = () => {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {scooters.map(scooter => (
+                      {scooters.map((scooter, idx) => (
                         <tr key={scooter.id} className="hover:bg-slate-50/50 transition-colors">
+                          <td className="px-4 py-4">
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => handleMoveScooter(idx, -1)}
+                                disabled={idx === 0}
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-cyan-600 hover:bg-cyan-50 disabled:opacity-30 disabled:pointer-events-none transition-colors"
+                                title="Μετακίνηση πάνω"
+                              >
+                                <ArrowUp size={16} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleMoveScooter(idx, 1)}
+                                disabled={idx === scooters.length - 1}
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-cyan-600 hover:bg-cyan-50 disabled:opacity-30 disabled:pointer-events-none transition-colors"
+                                title="Μετακίνηση κάτω"
+                              >
+                                <ArrowDown size={16} />
+                              </button>
+                            </div>
+                          </td>
                           <td className="px-6 py-4">
                             <div className="flex items-center gap-4">
                               <img src={scooter.image} alt={scooter.name} className="w-16 h-12 object-cover rounded-lg" />
@@ -247,7 +318,7 @@ const AdminDashboard = () => {
                       ))}
                       {scooters.length === 0 && (
                         <tr>
-                          <td colSpan="6" className="px-6 py-12 text-center text-slate-500">
+                          <td colSpan="7" className="px-6 py-12 text-center text-slate-500">
                             No scooters found. Click "Add New Scooter" to get started.
                           </td>
                         </tr>
@@ -326,6 +397,147 @@ const AdminDashboard = () => {
                   </tbody>
                 </table>
               </div>
+            </div>
+
+            {/* Seasonal Rates Management */}
+            <div className="mb-6 bg-white p-6 rounded-3xl border border-slate-100 shadow-sm">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4 pb-4 border-b border-slate-100">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-cyan-500/10 text-cyan-600 flex items-center justify-center">
+                    <CalendarRange size={20} />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-slate-900">Εποχιακές Τιμές Διαμερισμάτων (Seasonal Rates)</h3>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Ορίστε διαφορετικές τιμές ανά περίοδο (π.χ. High Season Ιούλιος-Αύγουστος). Όταν δεν υπάρχει περίοδος, ισχύει η βασική τιμή.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleOpenSeasonForm}
+                  className="inline-flex items-center gap-2 bg-cyan-600 hover:bg-cyan-700 text-white px-4 py-2 rounded-xl text-sm font-medium transition-colors self-start sm:self-auto"
+                >
+                  <Plus size={16} />
+                  Νέα Εποχή
+                </button>
+              </div>
+
+              {isSeasonFormOpen && (
+                <form onSubmit={handleAddSeason} className="mb-6 p-5 bg-slate-50 rounded-2xl border border-slate-200 space-y-4">
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 mb-1">Όνομα Περιόδου</label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="π.χ. High Season"
+                        value={newSeason.name}
+                        onChange={(e) => setNewSeason({ ...newSeason, name: e.target.value })}
+                        className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 mb-1">Από Ημερομηνία</label>
+                      <input
+                        type="date"
+                        required
+                        value={newSeason.startDate}
+                        onChange={(e) => setNewSeason({ ...newSeason, startDate: e.target.value })}
+                        className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 mb-1">Έως Ημερομηνία</label>
+                      <input
+                        type="date"
+                        required
+                        min={newSeason.startDate}
+                        value={newSeason.endDate}
+                        onChange={(e) => setNewSeason({ ...newSeason, endDate: e.target.value })}
+                        className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-2">Τιμή / Βραδιά (€) ανά Διαμέρισμα</label>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                      {apartments.map((apt) => (
+                        <div key={apt.id} className="bg-white p-3 rounded-xl border border-slate-200">
+                          <p className="text-xs font-semibold text-slate-800 truncate mb-1.5">{apt.title_en}</p>
+                          <input
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            value={newSeason.prices[String(apt.id)] ?? ''}
+                            onChange={(e) =>
+                              setNewSeason({
+                                ...newSeason,
+                                prices: { ...newSeason.prices, [String(apt.id)]: e.target.value },
+                              })
+                            }
+                            className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-sm font-semibold text-slate-900"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setIsSeasonFormOpen(false)}
+                      className="px-4 py-2 rounded-xl text-sm text-slate-600 hover:bg-slate-200 transition-colors"
+                    >
+                      Ακύρωση
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={savingSeasons}
+                      className="px-4 py-2 rounded-xl text-sm bg-slate-900 hover:bg-cyan-600 text-white font-medium transition-colors"
+                    >
+                      {savingSeasons ? 'Αποθήκευση...' : 'Αποθήκευση Περιόδου'}
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {seasonalRates.length === 0 ? (
+                <p className="text-xs text-slate-400 italic">Δεν έχουν οριστεί εποχιακές περίοδοι ακόμα. Χρησιμοποιούνται οι βασικές τιμές.</p>
+              ) : (
+                <div className="space-y-3">
+                  {seasonalRates.map((season) => (
+                    <div key={season.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-slate-50 border border-slate-100">
+                      <div>
+                        <p className="font-semibold text-slate-900 text-sm">{season.name}</p>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          {season.startDate} → {season.endDate}
+                        </p>
+                        <div className="flex flex-wrap gap-2 mt-2">
+                          {apartments.map((apt) => {
+                            const p = season.prices?.[String(apt.id)];
+                            if (p == null) return null;
+                            return (
+                              <span key={apt.id} className="text-[11px] bg-white border border-slate-200 px-2 py-0.5 rounded-md text-slate-700">
+                                {apt.title_en}: <strong className="text-cyan-600">€{p}</strong>
+                              </span>
+                            );
+                          })}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteSeason(season.id)}
+                        className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors self-end sm:self-center"
+                        title="Διαγραφή περιόδου"
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="flex justify-end mb-6">

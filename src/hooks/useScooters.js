@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
 import { scooters as fallbackScooters } from '../data/scooters';
+import { fetchSiteConfig, saveSiteConfig, sortScootersByOrder } from '../lib/siteConfig';
 
 export function useScooters() {
   const [scooters, setScooters] = useState([]);
@@ -14,28 +15,37 @@ export function useScooters() {
   async function fetchScooters() {
     try {
       setLoading(true);
-      const { data, error } = await supabase
-        .from('scooters')
-        .select('*')
-        .order('id', { ascending: true });
+      const [{ data, error }, config] = await Promise.all([
+        supabase.from('scooters').select('*').order('id', { ascending: true }),
+        fetchSiteConfig(supabase),
+      ]);
 
       if (error) {
         throw error;
       }
 
       if (data && data.length > 0) {
-        setScooters(data);
+        setScooters(sortScootersByOrder(data, config.scooterOrder));
       } else {
-        // Fallback to static data if table is empty or error
-        setScooters(fallbackScooters);
+        setScooters(sortScootersByOrder(fallbackScooters, config.scooterOrder));
       }
     } catch (err) {
       console.error('Error fetching scooters:', err);
-      // Fallback if supabase fails (e.g. not configured yet)
       setScooters(fallbackScooters);
       setError(err.message);
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function reorderScooters(orderedIds) {
+    setScooters((prev) => sortScootersByOrder(prev, orderedIds));
+    try {
+      await saveSiteConfig(supabase, { scooterOrder: orderedIds });
+      return { success: true };
+    } catch (err) {
+      console.error('Error saving scooter order:', err);
+      return { success: false, error: err.message };
     }
   }
 
@@ -126,6 +136,7 @@ export function useScooters() {
     addScooter,
     updateScooter,
     deleteScooter,
+    reorderScooters,
     uploadImage,
     refreshScooters: fetchScooters
   };

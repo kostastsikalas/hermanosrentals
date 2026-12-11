@@ -1,11 +1,13 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
 import { apartments as fallbackApartments } from '../data/apartments';
+import { fetchSiteConfig, saveSiteConfig } from '../lib/siteConfig';
 
 // Helper to convert hardcoded apartments to the DB schema format for fallback
 const getFallbackData = () => {
   return fallbackApartments.map(apt => ({
     id: apt.id,
+    hosthub_id: apt.hosthub_id,
     title_en: apt.title_en || apt.titleKey,
     title_el: apt.title_el || apt.titleKey,
     floor_en: apt.floor_en || apt.floorKey,
@@ -19,8 +21,20 @@ const getFallbackData = () => {
   }));
 };
 
+function enrichWithHosthub(rows) {
+  return rows.map((apt) => {
+    const match = fallbackApartments.find(
+      (f) =>
+        f.id === apt.id ||
+        (f.title_en && apt.title_en && f.title_en.toLowerCase() === apt.title_en.toLowerCase())
+    );
+    return match ? { ...apt, hosthub_id: apt.hosthub_id || match.hosthub_id } : apt;
+  });
+}
+
 export function useApartments() {
   const [apartments, setApartments] = useState([]);
+  const [seasonalRates, setSeasonalRates] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -31,28 +45,39 @@ export function useApartments() {
   async function fetchApartments() {
     try {
       setLoading(true);
-      const { data, error } = await supabase
-        .from('apartments')
-        .select('*')
-        .order('id', { ascending: true });
+      const [{ data, error }, config] = await Promise.all([
+        supabase.from('apartments').select('*').order('id', { ascending: true }),
+        fetchSiteConfig(supabase),
+      ]);
+
+      setSeasonalRates(config.seasonalRates || []);
 
       if (error) {
         throw error;
       }
 
       if (data && data.length > 0) {
-        setApartments(data);
+        setApartments(enrichWithHosthub(data));
       } else {
-        // Fallback to static data if table is empty
         setApartments(getFallbackData());
       }
     } catch (err) {
       console.error('Error fetching apartments:', err);
-      // Fallback if supabase fails
       setApartments(getFallbackData());
       setError(err.message);
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function saveSeasonalRates(nextRates) {
+    setSeasonalRates(nextRates);
+    try {
+      await saveSiteConfig(supabase, { seasonalRates: nextRates });
+      return { success: true };
+    } catch (err) {
+      console.error('Error saving seasonal rates:', err);
+      return { success: false, error: err.message };
     }
   }
 
@@ -143,11 +168,13 @@ export function useApartments() {
 
   return {
     apartments,
+    seasonalRates,
     loading,
     error,
     addApartment,
     updateApartment,
     deleteApartment,
+    saveSeasonalRates,
     uploadImages,
     refreshApartments: fetchApartments
   };
