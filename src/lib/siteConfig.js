@@ -6,6 +6,7 @@ export const SITE_CONFIG_PROVIDER = 'site_config';
 export const DEFAULT_SITE_CONFIG = {
   scooterOrder: [],
   seasonalRates: [],
+  textOverrides: { en: {}, el: {} },
 };
 
 export async function fetchSiteConfig(supabase) {
@@ -22,11 +23,41 @@ export async function fetchSiteConfig(supabase) {
     return {
       scooterOrder: Array.isArray(parsed.scooterOrder) ? parsed.scooterOrder : [],
       seasonalRates: Array.isArray(parsed.seasonalRates) ? parsed.seasonalRates : [],
+      textOverrides: {
+        en: parsed.textOverrides?.en && typeof parsed.textOverrides.en === 'object' ? parsed.textOverrides.en : {},
+        el: parsed.textOverrides?.el && typeof parsed.textOverrides.el === 'object' ? parsed.textOverrides.el : {},
+      },
     };
   } catch (err) {
     console.warn('Could not load site_config:', err);
     return DEFAULT_SITE_CONFIG;
   }
+}
+
+function unflattenKeys(flatObj) {
+  const result = {};
+  for (const [dotKey, value] of Object.entries(flatObj || {})) {
+    if (typeof value !== 'string' || !value.trim()) continue;
+    const parts = dotKey.split('.');
+    let cur = result;
+    for (let i = 0; i < parts.length - 1; i++) {
+      if (!cur[parts[i]] || typeof cur[parts[i]] !== 'object') cur[parts[i]] = {};
+      cur = cur[parts[i]];
+    }
+    cur[parts[parts.length - 1]] = value;
+  }
+  return result;
+}
+
+export function applyTextOverridesToI18n(i18n, textOverrides) {
+  if (!i18n || !textOverrides) return;
+  ['en', 'el'].forEach((lang) => {
+    const nested = unflattenKeys(textOverrides[lang]);
+    if (Object.keys(nested).length > 0) {
+      i18n.addResourceBundle(lang, 'translation', nested, true, true);
+    }
+  });
+  i18n.emit('languageChanged', i18n.language);
 }
 
 export async function saveSiteConfig(supabase, partialConfig) {

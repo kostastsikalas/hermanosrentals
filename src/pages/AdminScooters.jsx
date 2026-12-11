@@ -6,8 +6,9 @@ import ScooterFormModal from '../components/admin/ScooterFormModal';
 import ApartmentFormModal from '../components/admin/ApartmentFormModal';
 import AdminCalendar from '../components/admin/AdminCalendar';
 import AdminVivaSettings from '../components/admin/AdminVivaSettings';
+import AdminTextsEditor from '../components/admin/AdminTextsEditor';
 import AdminLoginForm, { checkAdminSession, clearAdminSession } from '../components/admin/AdminLoginForm';
-import { Plus, Edit2, Trash2, Loader2, AlertCircle, Calendar, Bike, Building2, CreditCard, CheckCircle2, LogOut, ArrowUp, ArrowDown, CalendarRange } from 'lucide-react';
+import { Plus, Edit2, Trash2, Loader2, AlertCircle, Calendar, Bike, Building2, CreditCard, CheckCircle2, LogOut, ArrowUp, ArrowDown, CalendarRange, Type } from 'lucide-react';
 
 const AdminDashboard = () => {
   const [isAuthenticated, setIsAuthenticated] = useState(checkAdminSession());
@@ -203,6 +204,17 @@ const AdminDashboard = () => {
                   Έχει ήδη συνδεθεί
                 </span>
               )}
+            </button>
+            <button
+              onClick={() => setActiveTab('texts')}
+              className={`whitespace-nowrap pb-4 px-1 border-b-2 font-medium text-sm flex items-center gap-2 transition-colors ${
+                activeTab === 'texts'
+                  ? 'border-cyan-500 text-cyan-600'
+                  : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
+              }`}
+            >
+              <Type size={18} />
+              Κείμενα & Τίτλοι
             </button>
           </nav>
         </div>
@@ -643,6 +655,13 @@ const AdminDashboard = () => {
         {activeTab === 'viva' && (
           <div className="animate-in fade-in duration-300">
             <AdminVivaSettings viva={viva} />
+          </div>
+        )}
+
+        {/* Site Texts View */}
+        {activeTab === 'texts' && (
+          <div className="animate-in fade-in duration-300">
+            <AdminTextsEditor />
           </div>
         )}
 

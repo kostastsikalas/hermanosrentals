@@ -1,5 +1,8 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { supabase } from './lib/supabase';
+import { fetchSiteConfig, applyTextOverridesToI18n } from './lib/siteConfig';
 import Navbar from './components/common/Navbar';
 import Footer from './components/common/Footer';
 import Home from './pages/Home';
@@ -13,6 +16,16 @@ import PaymentSuccessPage from './pages/PaymentSuccessPage';
 import PaymentFailurePage from './pages/PaymentFailurePage';
 
 function App() {
+  const { i18n } = useTranslation();
+
+  useEffect(() => {
+    fetchSiteConfig(supabase).then((config) => {
+      if (config?.textOverrides) {
+        applyTextOverridesToI18n(i18n, config.textOverrides);
+      }
+    });
+  }, [i18n]);
+
   return (
     <BrowserRouter>
       <div className="flex flex-col min-h-screen bg-slate-50 font-sans">
