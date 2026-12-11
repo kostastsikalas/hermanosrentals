@@ -7,6 +7,7 @@ const ScooterFormModal = ({ isOpen, onClose, onSave, onUploadImage, scooter = nu
     category: '',
     cc: '',
     price: '',
+    license: '',
     image: '',
     status: 'available', // available or on_request
     features_en: '',
@@ -22,6 +23,7 @@ const ScooterFormModal = ({ isOpen, onClose, onSave, onUploadImage, scooter = nu
         category: scooter.category || '',
         cc: scooter.cc || '',
         price: scooter.price || '',
+        license: scooter.license || '',
         image: scooter.image || '',
         status: scooter.status || 'available',
         features_en: Array.isArray(scooter.features_en) ? scooter.features_en.join(', ') : '',
@@ -33,6 +35,7 @@ const ScooterFormModal = ({ isOpen, onClose, onSave, onUploadImage, scooter = nu
         category: '',
         cc: '',
         price: '',
+        license: 'A1 License',
         image: '',
         status: 'available',
         features_en: '',
@@ -98,6 +101,7 @@ const ScooterFormModal = ({ isOpen, onClose, onSave, onUploadImage, scooter = nu
       category: formData.category,
       cc: parseInt(formData.cc, 10),
       price: parseFloat(formData.price),
+      license: formData.license.trim(),
       image: formData.image,
       status: formData.status,
       features_en: processedFeaturesEn,
@@ -236,6 +240,18 @@ const ScooterFormModal = ({ isOpen, onClose, onSave, onUploadImage, scooter = nu
                   <option value="available">Available</option>
                   <option value="on_request">On Request</option>
                 </select>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-2">License Category (Δίπλωμα)</label>
+                <input 
+                  type="text" 
+                  name="license"
+                  value={formData.license}
+                  onChange={handleChange}
+                  className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-cyan-500 bg-slate-50 focus:bg-white transition-colors"
+                  placeholder="e.g. A1 License"
+                />
               </div>
             </div>
 

@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
 import { scooters as fallbackScooters } from '../data/scooters';
-import { fetchSiteConfig, saveSiteConfig, sortScootersByOrder } from '../lib/siteConfig';
+import { fetchSiteConfig, saveSiteConfig, sortScootersByOrder, getScooterLicenseLabel } from '../lib/siteConfig';
 
 export function useScooters() {
   const [scooters, setScooters] = useState([]);
@@ -24,14 +24,15 @@ export function useScooters() {
         throw error;
       }
 
-      if (data && data.length > 0) {
-        setScooters(sortScootersByOrder(data, config.scooterOrder));
-      } else {
-        setScooters(sortScootersByOrder(fallbackScooters, config.scooterOrder));
-      }
+      const rawList = data && data.length > 0 ? data : fallbackScooters;
+      const withLicense = rawList.map((s) => ({
+        ...s,
+        license: getScooterLicenseLabel(s, config.scooterLicenses),
+      }));
+      setScooters(sortScootersByOrder(withLicense, config.scooterOrder));
     } catch (err) {
       console.error('Error fetching scooters:', err);
-      setScooters(fallbackScooters);
+      setScooters(fallbackScooters.map((s) => ({ ...s, license: getScooterLicenseLabel(s) })));
       setError(err.message);
     } finally {
       setLoading(false);
@@ -50,15 +51,23 @@ export function useScooters() {
   }
 
   async function addScooter(scooter) {
+    const { license, ...dbScooter } = scooter;
     try {
       const { data, error } = await supabase
         .from('scooters')
-        .insert([scooter])
+        .insert([dbScooter])
         .select();
 
       if (error) throw error;
       if (data && data.length > 0) {
-        setScooters(prev => [...prev, data[0]]);
+        const created = data[0];
+        if (license) {
+          const cfg = await fetchSiteConfig(supabase);
+          await saveSiteConfig(supabase, {
+            scooterLicenses: { ...(cfg.scooterLicenses || {}), [String(created.id)]: license },
+          });
+        }
+        setScooters(prev => [...prev, { ...created, license: license || getScooterLicenseLabel(created) }]);
       } else {
         fetchScooters();
       }
@@ -70,16 +79,24 @@ export function useScooters() {
   }
 
   async function updateScooter(id, updates) {
+    const { license, ...dbUpdates } = updates;
     try {
       const { data, error } = await supabase
         .from('scooters')
-        .update(updates)
+        .update(dbUpdates)
         .eq('id', id)
         .select();
 
       if (error) throw error;
+      if (license !== undefined) {
+        const cfg = await fetchSiteConfig(supabase);
+        await saveSiteConfig(supabase, {
+          scooterLicenses: { ...(cfg.scooterLicenses || {}), [String(id)]: license },
+        });
+      }
       if (data && data.length > 0) {
-        setScooters(prev => prev.map(s => (s?.id === id ? data[0] : s)));
+        const updated = data[0];
+        setScooters(prev => prev.map(s => (s?.id === id ? { ...updated, license: license || s.license } : s)));
       } else {
         fetchScooters();
       }

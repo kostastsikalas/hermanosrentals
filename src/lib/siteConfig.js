@@ -7,6 +7,7 @@ export const DEFAULT_SITE_CONFIG = {
   scooterOrder: [],
   seasonalRates: [],
   textOverrides: { en: {}, el: {} },
+  scooterLicenses: {},
 };
 
 export async function fetchSiteConfig(supabase) {
@@ -27,11 +28,24 @@ export async function fetchSiteConfig(supabase) {
         en: parsed.textOverrides?.en && typeof parsed.textOverrides.en === 'object' ? parsed.textOverrides.en : {},
         el: parsed.textOverrides?.el && typeof parsed.textOverrides.el === 'object' ? parsed.textOverrides.el : {},
       },
+      scooterLicenses:
+        parsed.scooterLicenses && typeof parsed.scooterLicenses === 'object' ? parsed.scooterLicenses : {},
     };
   } catch (err) {
     console.warn('Could not load site_config:', err);
     return DEFAULT_SITE_CONFIG;
   }
+}
+
+export function getScooterLicenseLabel(scooter, scooterLicenses = {}) {
+  const custom = scooter?.id != null ? scooterLicenses[String(scooter.id)] : '';
+  if (typeof custom === 'string' && custom.trim()) return custom.trim();
+  const cc = Number(scooter?.cc || 0);
+  if (cc > 0 && cc <= 50) return 'AM License';
+  if (cc > 50 && cc <= 125) return 'A1 License';
+  if (cc > 125 && cc <= 350) return 'A2 License';
+  if (cc > 350) return 'A License';
+  return 'A1 License';
 }
 
 function unflattenKeys(flatObj) {

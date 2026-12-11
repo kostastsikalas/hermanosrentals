@@ -1,7 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { Bike, CheckCircle2 } from 'lucide-react';
+import { Bike, CheckCircle2, ShieldCheck } from 'lucide-react';
 
 const ScooterCard = ({ scooter }) => {
   const { t, i18n } = useTranslation();
@@ -36,6 +36,12 @@ const ScooterCard = ({ scooter }) => {
              <div className="bg-emerald-500 text-white px-3 py-1 rounded-full text-xs font-bold shadow-sm flex items-center gap-1.5 w-max">
                {t('scootersPage.available')}
              </div>
+          )}
+          {scooter.license && (
+            <div className="bg-slate-900/85 backdrop-blur-sm text-white px-3 py-1 rounded-full text-xs font-bold shadow-sm flex items-center gap-1.5 w-max">
+              <ShieldCheck size={14} className="text-cyan-400" />
+              {scooter.license}
+            </div>
           )}
         </div>
       </div>
